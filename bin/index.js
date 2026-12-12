@@ -3,12 +3,9 @@
 
 const fs          = require('fs');
 const path        = require('path');
-const zlib        = require('zlib');
 const tar         = require('tar');
 const mkdirp      = require('mkdirp');
 const { exec }    = require('child_process');
-const { pipeline }= require('stream/promises');
-const { Readable }= require('stream');
 
 // Map Node’s process.arch → Go ARCH
 const ARCH_MAPPING = { ia32:'386', x64:'amd64', arm:'arm', arm64:'arm64' };
@@ -80,12 +77,12 @@ async function install() {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Download failed: ${res.status} ${res.statusText}`);
 
-  // Stream through gunzip + tar extractor
-  await pipeline(
-    Readable.fromWeb(res.body),
-    zlib.createGunzip(),
-    tar.x({ cwd: binPath })
-  );
+  // Stream and extract the archive
+  await tar.extract({
+    cwd: binPath,
+    input: res.body,
+    chmod: true
+  });
 
   // Take binary at binPath/binName
   let extractedPath = path.join(binPath, binName);
