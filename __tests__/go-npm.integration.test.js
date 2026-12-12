@@ -1,12 +1,12 @@
 const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
-const cpSync   = require('child_process').execSync;
+const cpSync = require('child_process').execFileSync;
 
 jest.setTimeout(60_000); // allow up to 60s for network + untar
 
 describe('go-npm CLI', () => {
-  const version    = '0.3.1';
+  const version = '1.9.3';
   const archMap    = { ia32: '386', x64: 'amd64', arm: 'arm', arm64: 'arm64' };
   const platformMap= { darwin: 'darwin', linux: 'linux', win32: 'windows' };
   const binName    = process.platform === 'win32' ? 'inspectr.exe' : 'inspectr';
@@ -39,6 +39,14 @@ describe('go-npm CLI', () => {
     );
   });
 
+  afterAll(() => {
+    for (const dir of [tmpCwd, tmpGlobal]) {
+      if (dir) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('installs and then uninstalls the Inspectr binary', () => {
     const cli = path.resolve(__dirname, '../bin/index.js');
     const env     = {
@@ -49,7 +57,11 @@ describe('go-npm CLI', () => {
     };
 
     // --- INSTALL ---
-    const installStdout = cpSync(`node ${cli} install`, { cwd: tmpCwd, env }).toString();
+    const installStdout = cpSync(process.execPath, [cli, 'install'], {
+      cwd: tmpCwd,
+      env,
+      encoding: 'utf8'
+    });
     // Find the line: "✔ Installed inspectr to /some/path"
     const m = installStdout.match(/✔ Installed .* to (.+)$/m);
     expect(m).not.toBeNull();
@@ -59,12 +71,24 @@ describe('go-npm CLI', () => {
     const installedPath = path.join(dest, binName);
     expect(fs.existsSync(installedPath)).toBe(true);
 
+    // Verify the binary is executable
+    if (process.platform !== 'win32') {
+      expect(() => {
+        fs.accessSync(installedPath, fs.constants.X_OK);
+      }).not.toThrow();
+    }
+
     // --- UNINSTALL ---
-    const uninstallStdout = cpSync(`node ${cli} uninstall`, { cwd: tmpCwd, env }).toString();
+    const uninstallStdout = cpSync(process.execPath, [cli, 'uninstall'], {
+      cwd: tmpCwd,
+      env,
+      encoding: 'utf8'
+    });
     // Optional: verify CLI reported removal
     expect(uninstallStdout).toMatch(/✔ Removed .* from /);
 
     // And the file must actually be gone
     expect(fs.existsSync(installedPath)).toBe(false);
+
   });
 });
